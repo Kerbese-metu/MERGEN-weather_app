@@ -451,6 +451,7 @@ class WeatherGlobeApp(ctk.CTk):
         self.drag_after_id: str | None = None
         self.globe_bg = None
         self.sidebar_visible = True
+        self._sidebar_visible_before_mars = True
         self._sphere_geometry_cache: dict[
             tuple[int, float],
             tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray],
@@ -983,8 +984,13 @@ class WeatherGlobeApp(ctk.CTk):
         ).pack(pady=(4, 6))
 
     def toggle_sidebar(self):
-        self.sidebar_visible = not self.sidebar_visible
-        if self.sidebar_visible:
+        if self.planet_mode == "Mars":
+            return
+        self._set_sidebar_visible(not self.sidebar_visible)
+
+    def _set_sidebar_visible(self, visible: bool):
+        self.sidebar_visible = visible
+        if visible:
             self.sidebar.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
             self.panel_toggle_btn.configure(text="Hide details ▸")
         else:
@@ -2091,16 +2097,36 @@ class WeatherGlobeApp(ctk.CTk):
         self.planet_mode = mode
         self.globe_bg = None
         self.render_globe_static(capture_bg=True)
-        self.status_label.configure(
-            text=("Mars texture preview — Earth weather data remains active." if mode == "Mars"
-                  else "Earth texture restored."),
-            text_color="#f59e0b" if mode == "Mars" else "#2ecc71",
-        )
+        if mode == "Mars":
+            self._sidebar_visible_before_mars = self.sidebar_visible
+            self._set_sidebar_visible(False)
+            self.location_entry.configure(state="disabled")
+            self.unit_selector.configure(state="disabled")
+            self.fetch_btn.configure(state="disabled", text="Mars view")
+            self.fav_toggle_btn.configure(state="disabled")
+            self.panel_toggle_btn.configure(state="disabled", text="Mars globe")
+            self.status_label.configure(
+                text="Mars globe — Earth weather hidden",
+                text_color="#f59e0b",
+            )
+        else:
+            self._set_sidebar_visible(self._sidebar_visible_before_mars)
+            self.location_entry.configure(state="normal")
+            self.unit_selector.configure(state="normal")
+            self.fetch_btn.configure(state="normal", text="Search")
+            self.fav_toggle_btn.configure(state="normal")
+            self.panel_toggle_btn.configure(state="normal")
+            self.status_label.configure(
+                text="Earth view restored",
+                text_color="#2ecc71",
+            )
 
     # =========================================================================
     # Selected Location Weather & Marine Fetching
     # =========================================================================
     def start_fetch(self, preset_loc: tuple[str, float, float] | None = None, recenter: bool = False):
+        if self.planet_mode == "Mars":
+            return
         query = preset_loc[0] if preset_loc else self.location_entry.get().strip()
         units = self.unit_selector.get()
         if not query:
@@ -2219,6 +2245,12 @@ class WeatherGlobeApp(ctk.CTk):
             self.after(0, self.show_error, f"Network/API error: {e}")
 
     def update_ui(self, loc: dict, weather_data: dict, marine_data: dict | None, units: str, recenter: bool):
+        if self.planet_mode == "Mars":
+            self.status_label.configure(
+                text="Mars globe — Earth weather hidden",
+                text_color="#f59e0b",
+            )
+            return
         self.fetch_btn.configure(state="normal", text="Search")
         self.status_label.configure(text=f"Live — {loc['name']}", text_color="#2ecc71")
 
@@ -2386,6 +2418,12 @@ class WeatherGlobeApp(ctk.CTk):
         self.chart_canvas.draw_idle()
 
     def show_error(self, message: str):
+        if self.planet_mode == "Mars":
+            self.status_label.configure(
+                text="Mars globe — Earth weather hidden",
+                text_color="#f59e0b",
+            )
+            return
         self.fetch_btn.configure(state="normal", text="Search")
         self.status_label.configure(text=message, text_color="#ff6b6b")
 
