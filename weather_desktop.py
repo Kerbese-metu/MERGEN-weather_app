@@ -506,6 +506,7 @@ class WeatherGlobeApp(ctk.CTk):
     # =========================================================================
     def _load_cached_assets_sync(self):
         tex_path = os.path.join(CACHE_DIR, "earth_blue_marble.jpg")
+        mars_tex_path = os.path.join(CACHE_DIR, "mars_texture.jpg")
         topo_path = os.path.join(CACHE_DIR, "earth_topology.png")
         borders_path = os.path.join(CACHE_DIR, "ne_110m_admin_0_countries.geojson")
 
@@ -516,6 +517,15 @@ class WeatherGlobeApp(ctk.CTk):
                     img = img.resize((2048, 1024), Image.Resampling.BILINEAR)
                 self.earth_tex = np.asarray(img, dtype=np.float32) / 255.0
                 self.has_satellite_tex = True
+            except Exception:
+                pass
+
+        if HAS_PIL and os.path.exists(mars_tex_path):
+            try:
+                img = Image.open(mars_tex_path).convert("RGB")
+                if img.width > 2048:
+                    img = img.resize((2048, 1024), Image.Resampling.BILINEAR)
+                self.mars_tex = np.asarray(img, dtype=np.float32) / 255.0
             except Exception:
                 pass
 
