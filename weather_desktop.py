@@ -379,6 +379,37 @@ def make_procedural_earth_texture(width: int = 720, height: int = 360) -> np.nda
     return np.clip(img, 0.0, 1.0)
 
 
+def make_procedural_mars_texture(width: int = 720, height: int = 360) -> np.ndarray:
+    """Create a deterministic, equirectangular Mars-like texture without external assets."""
+    lats = np.linspace(90.0, -90.0, height, dtype=np.float32)[:, None]
+    lons = np.linspace(-180.0, 180.0, width, dtype=np.float32)[None, :]
+    lat_r = np.radians(lats)
+    lon_r = np.radians(lons)
+
+    terrain = (
+        0.52 * np.sin(lon_r * 2.0 + lat_r * 3.0)
+        + 0.31 * np.sin(lon_r * 5.0 - lat_r * 2.0)
+        + 0.17 * np.cos(lon_r * 9.0 + lat_r * 7.0)
+        + 0.11 * np.sin(lon_r * 17.0 - lat_r * 11.0)
+    )
+    basin = np.sin(lon_r * 1.35 + 0.8) * np.cos(lat_r * 2.2 - 0.4)
+    dust = np.clip(terrain + basin * 0.35, -1.0, 1.0)
+
+    img = np.zeros((height, width, 3), dtype=np.float32)
+    img[..., 0] = 0.58 + 0.17 * dust
+    img[..., 1] = 0.25 + 0.10 * dust
+    img[..., 2] = 0.13 + 0.055 * dust
+
+    # Dark volcanic plains and bright polar caps.
+    dark_plain = np.clip(-terrain - 0.18, 0.0, 1.0)
+    img[..., 0] -= dark_plain * 0.16
+    img[..., 1] -= dark_plain * 0.10
+    img[..., 2] -= dark_plain * 0.07
+    polar = np.clip((np.abs(lats) - 66.0) / 14.0, 0.0, 1.0)
+    img = img * (1.0 - polar[..., None]) + np.array([0.88, 0.82, 0.76], dtype=np.float32) * polar[..., None]
+    return np.clip(img, 0.0, 1.0)
+
+
 class WeatherGlobeApp(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -395,6 +426,8 @@ class WeatherGlobeApp(ctk.CTk):
 
         # --- Earth Texture & Natural Earth Borders ---
         self.earth_tex: np.ndarray = make_procedural_earth_texture()
+        self.mars_tex: np.ndarray = make_procedural_mars_texture()
+        self.planet_mode = "Earth"
         self.earth_topo: np.ndarray | None = None
         self.has_satellite_tex = False
         self.borders_lat, self.borders_lon = fallback_borders_arrays()
@@ -717,6 +750,27 @@ class WeatherGlobeApp(ctk.CTk):
             fg_color="#1e3a5f", command=self.toggle_sim_pause,
         )
         self.pause_btn.pack(side="left", padx=6, pady=6)
+
+        ctk.CTkLabel(
+            hud_top,
+            text="Planet:",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color="#94a3b8",
+        ).pack(side="left", padx=(10, 3), pady=6)
+        self.planet_selector = ctk.CTkSegmentedButton(
+            hud_top,
+            values=["Earth", "Mars"],
+            width=112,
+            height=26,
+            fg_color="#0f172a",
+            selected_color="#b45309",
+            selected_hover_color="#92400e",
+            unselected_color="#1e293b",
+            unselected_hover_color="#334155",
+            command=self.set_planet_mode,
+        )
+        self.planet_selector.set("Earth")
+        self.planet_selector.pack(side="left", padx=(0, 8), pady=6)
 
         # Live Tier Indicator (Shows Provinces -> Counterparts zoom sequence)
         self.tier_badge = ctk.CTkLabel(
@@ -1263,7 +1317,14 @@ class WeatherGlobeApp(ctk.CTk):
     # =========================================================================
     # Textured 3D Orthographic Sphere Renderer + Province/Counterpart Sequence
     # =========================================================================
-    def _render_textured_sphere_image(self, view_half: float, lat0: float, lon0: float, fast: bool) -> np.ndarray:
+    def _render_textured_sphere_image(
+        self,
+        view_half: float,
+        lat0: float,
+        lon0: float,
+        fast: bool,
+        texture: np.ndarray | None = None,
+    ) -> np.ndarray:
         """
         Inverse-project the equirectangular Earth satellite texture onto the 3D orthographic sphere
         with directional solar lighting, optional terrain bump shading, and atmospheric limb glow.
@@ -1302,7 +1363,7 @@ class WeatherGlobeApp(ctk.CTk):
         lat = np.arcsin(np.clip(sin_lat, -1.0, 1.0))
         lon = ((lon0 + np.arctan2(px, proj_eq) + math.pi) % (2.0 * math.pi)) - math.pi
 
-        tex = self.earth_tex
+        tex = self.earth_tex if texture is None else texture
         h_tex, w_tex = tex.shape[:2]
         u = ((lon + math.pi) / (2.0 * math.pi)) * (w_tex - 1)
         v = ((math.pi * 0.5 - lat) / math.pi) * (h_tex - 1)
@@ -1327,7 +1388,7 @@ class WeatherGlobeApp(ctk.CTk):
             )
 
         # Optional topography relief shading (mountains & ocean trenches)
-        if self.earth_topo is not None and not fast:
+        if texture is None and self.earth_topo is not None and not fast:
             th, tw = self.earth_topo.shape
             tu = np.clip(np.rint(((lon + math.pi) / (2.0 * math.pi)) * (tw - 1)).astype(np.int32), 0, tw - 1)
             tv = np.clip(np.rint(((math.pi * 0.5 - lat) / math.pi) * (th - 1)).astype(np.int32), 0, th - 1)
@@ -1411,12 +1472,19 @@ class WeatherGlobeApp(ctk.CTk):
         lat0 = math.radians(self.globe_lat0)
         lon0 = math.radians(self.globe_lon0)
         view_half = 1.06 / self.zoom
+        is_mars = self.planet_mode == "Mars"
 
         # Outer space atmospheric halo
         ax.add_patch(Circle((0, 0), 1.038, facecolor="#38bdf8", alpha=0.10, edgecolor="none", zorder=0))
 
         # 1. Textured 3D Earth Sphere
-        sphere_rgba = self._render_textured_sphere_image(view_half, lat0, lon0, fast=fast)
+        sphere_rgba = self._render_textured_sphere_image(
+            view_half,
+            lat0,
+            lon0,
+            fast=fast,
+            texture=self.mars_tex if is_mars else None,
+        )
         ax.imshow(
             sphere_rgba,
             extent=(-view_half, view_half, -view_half, view_half),
@@ -1426,23 +1494,31 @@ class WeatherGlobeApp(ctk.CTk):
         )
 
         # 2. Subtle Lat/Lon Graticule
-        gx, gy, gcos = ortho_project(GRAT_LAT_CAT, GRAT_LON_CAT, lat0, lon0)
-        gx = np.where(gcos >= 0.02, gx, np.nan)
-        gy = np.where(gcos >= 0.02, gy, np.nan)
-        ax.plot(gx, gy, color="#93c5fd", alpha=0.12, linewidth=0.55, zorder=2)
+        if not is_mars:
+            gx, gy, gcos = ortho_project(GRAT_LAT_CAT, GRAT_LON_CAT, lat0, lon0)
+            gx = np.where(gcos >= 0.02, gx, np.nan)
+            gy = np.where(gcos >= 0.02, gy, np.nan)
+            ax.plot(gx, gy, color="#93c5fd", alpha=0.12, linewidth=0.55, zorder=2)
 
         # 3. Crisp Natural Earth Country Borders & Coastlines
-        bx, by, bcos = ortho_project(self.borders_lat, self.borders_lon, lat0, lon0)
-        bx = np.where(bcos >= 0.0, bx, np.nan)
-        by = np.where(bcos >= 0.0, by, np.nan)
-        border_alpha = 0.42 if self.has_satellite_tex else 0.72
-        ax.plot(bx, by, color="#d1fae5", linewidth=0.65 if self.zoom < 3.0 else 0.85, alpha=border_alpha, zorder=3)
+        if not is_mars:
+            bx, by, bcos = ortho_project(self.borders_lat, self.borders_lon, lat0, lon0)
+            bx = np.where(bcos >= 0.0, bx, np.nan)
+            by = np.where(bcos >= 0.0, by, np.nan)
+            border_alpha = 0.42 if self.has_satellite_tex else 0.72
+            ax.plot(bx, by, color="#d1fae5", linewidth=0.65 if self.zoom < 3.0 else 0.85, alpha=border_alpha, zorder=3)
 
         # 4. Two-Tier City Dots: Provinces (Orange-Amber) vs. Smaller Counterparts (Electric Cyan)
-        prov_alpha, sub_alpha = self._compute_tier_alphas()
+        prov_alpha, sub_alpha = (0.0, 0.0) if is_mars else self._compute_tier_alphas()
         is_drag_frame = fast and self.dragging
         if not is_drag_frame:
-            self._update_tier_badge(prov_alpha, sub_alpha)
+            if is_mars:
+                self.tier_badge.configure(
+                    text="🔴 Mars Texture Preview",
+                    text_color="#fb923c",
+                )
+            else:
+                self._update_tier_badge(prov_alpha, sub_alpha)
 
         all_x, all_y, all_cos = ortho_project(
             self.cities["lats_rad"], self.cities["lons_rad"], lat0, lon0
@@ -1533,7 +1609,7 @@ class WeatherGlobeApp(ctk.CTk):
                             )
 
         # Hover Highlight
-        if self.hovered_idx is not None and not is_drag_frame:
+        if self.hovered_idx is not None and not is_drag_frame and not is_mars:
             is_hov_prov = bool(self.cities["is_province"][self.hovered_idx])
             hov_allowed = (is_hov_prov and prov_alpha > 0.05) or ((not is_hov_prov) and sub_alpha > 0.05)
             if hov_allowed:
@@ -1555,7 +1631,7 @@ class WeatherGlobeApp(ctk.CTk):
                     )
 
         # Selected Location Pin
-        if self.selected_loc is not None and not is_drag_frame:
+        if self.selected_loc is not None and not is_drag_frame and not is_mars:
             sx, sy, scos = ortho_project(
                 np.array([math.radians(self.selected_loc["latitude"])]),
                 np.array([math.radians(self.selected_loc["longitude"])]),
@@ -1632,6 +1708,9 @@ class WeatherGlobeApp(ctk.CTk):
                     self.drag_after_id = self.after(16, self._render_drag_frame)
             return
 
+        if self.planet_mode == "Mars":
+            return
+
         pick_r = 0.055 / self.zoom
         nearest = None
         best_d = pick_r
@@ -1657,6 +1736,10 @@ class WeatherGlobeApp(ctk.CTk):
         if self.drag_after_id is not None:
             self.after_cancel(self.drag_after_id)
             self.drag_after_id = None
+
+        if self.planet_mode == "Mars":
+            self.render_globe_static(capture_bg=True, fast=False)
+            return
 
         if not was_click:
             self._respawn_offscreen_wind()
@@ -1944,7 +2027,7 @@ class WeatherGlobeApp(ctk.CTk):
         return segments, colors
 
     def _draw_animated_overlays(self, advance: bool = True):
-        if self.dragging or self.globe_bg is None:
+        if self.dragging or self.globe_bg is None or self.planet_mode == "Mars":
             return
         try:
             self.globe_canvas.restore_region(self.globe_bg)
@@ -1990,6 +2073,19 @@ class WeatherGlobeApp(ctk.CTk):
     def toggle_sim_pause(self):
         self.sim_paused = not self.sim_paused
         self.pause_btn.configure(text="▶ Play" if self.sim_paused else "⏸ Pause")
+
+    def set_planet_mode(self, mode: str):
+        mode = "Mars" if mode == "Mars" else "Earth"
+        if mode == self.planet_mode:
+            return
+        self.planet_mode = mode
+        self.globe_bg = None
+        self.render_globe_static(capture_bg=True)
+        self.status_label.configure(
+            text=("Mars texture preview — Earth weather data remains active." if mode == "Mars"
+                  else "Earth texture restored."),
+            text_color="#f59e0b" if mode == "Mars" else "#2ecc71",
+        )
 
     # =========================================================================
     # Selected Location Weather & Marine Fetching
