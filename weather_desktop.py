@@ -560,20 +560,53 @@ class WeatherGlobeApp(ctk.CTk):
     # UI Construction
     # =========================================================================
     def _build_top_bar(self):
-        top = ctk.CTkFrame(self)
+        top = ctk.CTkFrame(
+            self,
+            fg_color="#111827",
+            corner_radius=14,
+            border_width=1,
+            border_color="#1e293b",
+        )
         top.pack(fill="x", padx=12, pady=(10, 4))
 
+        title_block = ctk.CTkFrame(top, fg_color="transparent")
+        title_block.pack(side="left", padx=(14, 18), pady=10)
+        ctk.CTkLabel(
+            title_block,
+            text="MERGEN WEATHER",
+            font=ctk.CTkFont(size=17, weight="bold"),
+            text_color="#f8fafc",
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            title_block,
+            text="Global live weather, wind & waves",
+            font=ctk.CTkFont(size=11),
+            text_color="#94a3b8",
+        ).pack(anchor="w")
+
+        controls = ctk.CTkFrame(top, fg_color="transparent")
+        controls.pack(side="left", fill="x", expand=True, padx=(0, 10), pady=8)
+
         self.location_entry = ctk.CTkEntry(
-            top,
+            controls,
             placeholder_text=f"Search any of {self.cities['count']:,} cities or enter lat, lon...",
+            fg_color="#0f172a",
+            border_color="#334155",
+            text_color="#e2e8f0",
+            height=34,
         )
         self.location_entry.insert(0, "Nazaré, Portugal")
         self.location_entry.pack(side="left", padx=(10, 6), pady=7, fill="x", expand=True)
         self.location_entry.bind("<Return>", lambda _: self.start_fetch())
 
         self.unit_selector = ctk.CTkSegmentedButton(
-            top,
+            controls,
             values=["Metric", "US"],
+            fg_color="#0f172a",
+            selected_color="#2563eb",
+            selected_hover_color="#1d4ed8",
+            unselected_color="#1e293b",
+            unselected_hover_color="#334155",
             command=lambda _: self.start_fetch(
                 preset_loc=(
                     self.selected_loc["name"],
@@ -585,18 +618,35 @@ class WeatherGlobeApp(ctk.CTk):
         self.unit_selector.set("Metric")
         self.unit_selector.pack(side="left", padx=4, pady=7)
 
-        self.fav_toggle_btn = ctk.CTkButton(top, text="☆ Save", width=78, fg_color="#3b5998", command=self.toggle_favorite)
+        self.fav_toggle_btn = ctk.CTkButton(
+            controls,
+            text="☆ Save",
+            width=88,
+            height=34,
+            fg_color="#2563eb",
+            hover_color="#1d4ed8",
+            command=self.toggle_favorite,
+        )
         self.fav_toggle_btn.pack(side="left", padx=4, pady=7)
 
-        self.fetch_btn = ctk.CTkButton(top, text="Go", width=72, command=self.start_fetch)
+        self.fetch_btn = ctk.CTkButton(
+            controls,
+            text="Search",
+            width=92,
+            height=34,
+            fg_color="#0ea5e9",
+            hover_color="#0284c7",
+            command=self.start_fetch,
+        )
         self.fetch_btn.pack(side="left", padx=4, pady=7)
 
         self.panel_toggle_btn = ctk.CTkButton(
-            top,
-            text="Hide Panel ▸",
-            width=104,
-            fg_color=("gray78", "gray26"),
-            text_color=("black", "white"),
+            controls,
+            text="Hide details ▸",
+            width=118,
+            height=34,
+            fg_color="#1e293b",
+            hover_color="#334155",
             command=self.toggle_sidebar,
         )
         self.panel_toggle_btn.pack(side="right", padx=(6, 10), pady=7)
@@ -612,10 +662,14 @@ class WeatherGlobeApp(ctk.CTk):
         self.status_label = ctk.CTkLabel(
             bar_row,
             text="Downloading satellite texture & live wind grid...",
-            text_color="gray",
+            text_color="#94a3b8",
             font=ctk.CTkFont(size=12),
+            fg_color="#111827",
+            corner_radius=8,
+            wraplength=500,
+            anchor="e",
         )
-        self.status_label.pack(side="right", padx=8)
+        self.status_label.pack(side="right", padx=8, pady=3, ipadx=10, ipady=5)
 
     def _build_main_workspace(self):
         self.workspace = ctk.CTkFrame(self, fg_color="transparent")
@@ -625,11 +679,23 @@ class WeatherGlobeApp(ctk.CTk):
         self.workspace.grid_columnconfigure(1, weight=0)
 
         # --- LEFT: Large Textured Zoomable 3D Globe ---
-        self.globe_panel = ctk.CTkFrame(self.workspace, fg_color="#050b16", corner_radius=12)
+        self.globe_panel = ctk.CTkFrame(
+            self.workspace,
+            fg_color="#050b16",
+            corner_radius=12,
+            border_width=1,
+            border_color="#1e293b",
+        )
         self.globe_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
 
         # Top HUD: Simulation Toggles, Active Tier Badge, Zoom Controls
-        hud_top = ctk.CTkFrame(self.globe_panel, fg_color="#0d182b", corner_radius=8)
+        hud_top = ctk.CTkFrame(
+            self.globe_panel,
+            fg_color="#111827",
+            corner_radius=10,
+            border_width=1,
+            border_color="#1e293b",
+        )
         hud_top.pack(fill="x", padx=10, pady=(8, 2))
 
         self.wind_var = ctk.BooleanVar(value=True)
@@ -681,7 +747,13 @@ class WeatherGlobeApp(ctk.CTk):
         self.globe_canvas.mpl_connect("resize_event", self.on_globe_resize)
 
         # Bottom HUD: Region Jumps + Wind/Dot Legend
-        hud_bot = ctk.CTkFrame(self.globe_panel, fg_color="#0d182b", corner_radius=8)
+        hud_bot = ctk.CTkFrame(
+            self.globe_panel,
+            fg_color="#111827",
+            corner_radius=10,
+            border_width=1,
+            border_color="#1e293b",
+        )
         hud_bot.pack(fill="x", padx=10, pady=(2, 8))
 
         for label, lat, lon in [
@@ -706,10 +778,46 @@ class WeatherGlobeApp(ctk.CTk):
         self.wind_res_label.pack(side="right", padx=10)
 
         # --- RIGHT: Compact Scrollable Weather, Wave Details & City Finder ---
-        self.sidebar = ctk.CTkScrollableFrame(self.workspace, width=365)
-        self.sidebar.grid(row=0, column=1, sticky="nsew")
+        self.sidebar = ctk.CTkScrollableFrame(
+            self.workspace,
+            width=365,
+            fg_color="#0f172a",
+            corner_radius=12,
+            border_width=1,
+            border_color="#1e293b",
+            scrollbar_button_color="#334155",
+            scrollbar_button_hover_color="#475569",
+        )
+        self.sidebar.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
-        w_card = ctk.CTkFrame(self.sidebar)
+        sidebar_header = ctk.CTkFrame(
+            self.sidebar,
+            fg_color="#111827",
+            corner_radius=12,
+            border_width=1,
+            border_color="#1e293b",
+        )
+        sidebar_header.pack(fill="x", pady=(2, 8))
+        ctk.CTkLabel(
+            sidebar_header,
+            text="Weather details",
+            font=ctk.CTkFont(size=15, weight="bold"),
+            text_color="#f8fafc",
+        ).pack(anchor="w", padx=12, pady=(10, 1))
+        ctk.CTkLabel(
+            sidebar_header,
+            text="Live conditions, marine telemetry and 7-day outlook",
+            font=ctk.CTkFont(size=11),
+            text_color="#94a3b8",
+        ).pack(anchor="w", padx=12, pady=(0, 10))
+
+        w_card = ctk.CTkFrame(
+            self.sidebar,
+            fg_color="#111827",
+            corner_radius=12,
+            border_width=1,
+            border_color="#1e293b",
+        )
         w_card.pack(fill="x", pady=(2, 6))
 
         self.city_label = ctk.CTkLabel(w_card, text="—", font=ctk.CTkFont(size=18, weight="bold"), wraplength=330, justify="left")
@@ -735,7 +843,13 @@ class WeatherGlobeApp(ctk.CTk):
         self.gust_label.pack(anchor="w", padx=12, pady=(0, 10))
 
         # Sea & Wave Card
-        m_card = ctk.CTkFrame(self.sidebar)
+        m_card = ctk.CTkFrame(
+            self.sidebar,
+            fg_color="#111827",
+            corner_radius=12,
+            border_width=1,
+            border_color="#1e293b",
+        )
         m_card.pack(fill="x", pady=6)
 
         ctk.CTkLabel(m_card, text="🌊 Sea & Wave Telemetry", font=ctk.CTkFont(size=14, weight="bold")).pack(anchor="w", padx=12, pady=(10, 2))
@@ -752,7 +866,13 @@ class WeatherGlobeApp(ctk.CTk):
         self.swell_sst_label.pack(anchor="w", padx=12, pady=(0, 10))
 
         # 7-Day Temperature Chart
-        c_card = ctk.CTkFrame(self.sidebar)
+        c_card = ctk.CTkFrame(
+            self.sidebar,
+            fg_color="#111827",
+            corner_radius=12,
+            border_width=1,
+            border_color="#1e293b",
+        )
         c_card.pack(fill="x", pady=6)
         ctk.CTkLabel(c_card, text="7-Day Temperature", font=ctk.CTkFont(size=13, weight="bold")).pack(anchor="w", padx=12, pady=(8, 0))
         self.chart_fig = Figure(figsize=(3.4, 1.75), dpi=96)
@@ -765,7 +885,13 @@ class WeatherGlobeApp(ctk.CTk):
         self.forecast_container.pack(fill="x", pady=4)
 
         # Offline All-Cities Quick Search
-        dir_card = ctk.CTkFrame(self.sidebar)
+        dir_card = ctk.CTkFrame(
+            self.sidebar,
+            fg_color="#111827",
+            corner_radius=12,
+            border_width=1,
+            border_color="#1e293b",
+        )
         dir_card.pack(fill="x", pady=(6, 4))
 
         n_prov = int(np.sum(self.cities["is_province"]))
@@ -795,11 +921,11 @@ class WeatherGlobeApp(ctk.CTk):
     def toggle_sidebar(self):
         self.sidebar_visible = not self.sidebar_visible
         if self.sidebar_visible:
-            self.sidebar.grid(row=0, column=1, sticky="nsew")
-            self.panel_toggle_btn.configure(text="Hide Panel ▸")
+            self.sidebar.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+            self.panel_toggle_btn.configure(text="Hide details ▸")
         else:
             self.sidebar.grid_remove()
-            self.panel_toggle_btn.configure(text="◂ Show Panel")
+            self.panel_toggle_btn.configure(text="◂ Show details")
         self.globe_bg = None
 
     # =========================================================================
@@ -1886,8 +2012,8 @@ class WeatherGlobeApp(ctk.CTk):
                 recenter = True
 
         self.update_fav_button_label()
-        self.fetch_btn.configure(state="disabled", text="...")
-        self.status_label.configure(text=f"Loading {query}...", text_color="gray")
+        self.fetch_btn.configure(state="disabled", text="Searching...")
+        self.status_label.configure(text=f"Searching for {query}...", text_color="#94a3b8")
 
         threading.Thread(target=self.fetch_worker, args=(query, units, preset_loc, recenter), daemon=True).start()
 
@@ -1987,8 +2113,8 @@ class WeatherGlobeApp(ctk.CTk):
             self.after(0, self.show_error, f"Network/API error: {e}")
 
     def update_ui(self, loc: dict, weather_data: dict, marine_data: dict | None, units: str, recenter: bool):
-        self.fetch_btn.configure(state="normal", text="Go")
-        self.status_label.configure(text=f"Live: {loc['name']}", text_color="#2ecc71")
+        self.fetch_btn.configure(state="normal", text="Search")
+        self.status_label.configure(text=f"Live — {loc['name']}", text_color="#2ecc71")
 
         self.selected_loc = loc
         if recenter:
@@ -2154,7 +2280,7 @@ class WeatherGlobeApp(ctk.CTk):
         self.chart_canvas.draw_idle()
 
     def show_error(self, message: str):
-        self.fetch_btn.configure(state="normal", text="Go")
+        self.fetch_btn.configure(state="normal", text="Search")
         self.status_label.configure(text=message, text_color="#ff6b6b")
 
     def on_closing(self):
